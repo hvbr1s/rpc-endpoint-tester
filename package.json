@@ -7,14 +7,18 @@
   "type": "commonjs",
   "main": "index.js",
   "scripts": {
-    "og": "npx ts-node script.ts https://evmrpc.0g.ai",
-    "sei": "npx ts-node script.ts https://sei.drpc.org",
-    "router": "npx ts-node script.ts https://sentry.evm.rpc.routerprotocol.com/",
-    "bsc": "npx ts-node script.ts https://bsc.blockrazor.xyz",
-    "eth": "npx ts-node script.ts https://eth.llamarpc.com",
-    "sapphire": "npx ts-node script.ts https://sapphire.oasis.io",
-    "tac": "npx ts-node script.ts https://rpc.ankr.com/tac",
-    "etherlink": "npx ts-node script.ts https://rpc.ankr.com/etherlink_mainnet"
+    "og": "npx tsx script.ts https://evmrpc.0g.ai",
+    "sei": "npx tsx script.ts https://sei.drpc.org",
+    "router": "npx tsx script.ts https://sentry.evm.rpc.routerprotocol.com/",
+    "bsc": "npx tsx script.ts https://bsc.blockrazor.xyz",
+    "eth": "npx tsx script.ts https://eth.llamarpc.com",
+    "sapphire": "npx tsx script.ts https://sapphire.oasis.io",
+    "tac": "npx tsx script.ts https://rpc.ankr.com/tac",
+    "etherlink": "npx ts-node script.ts https://rpc.ankr.com/etherlink_mainnet",
+    "stable": "npx tsx script.ts https://rpc.stable.xyz",
+    "saga": "npx tsx script.ts https://sagaevm.jsonrpc.sagarpc.io/",
+    "tempo": "npx tsx script.ts https://rpc.testnet.tempo.xyz",
+    "citrea": "npx tsx script.ts https://rpc.mainnet.citrea.xyz"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
@@ -22,6 +26,7 @@
     "typescript": "^5.9.2"
   },
   "dependencies": {
-    "dotenv": "^17.2.1"
+    "dotenv": "^17.2.1",
+    "tsx": "^4.21.0"
   }
 }

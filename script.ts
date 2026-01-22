@@ -195,7 +195,11 @@ class RPCTester {
         9600: 'RouterChain',
         23294: 'Oasis Sapphire',
         239: 'TAC Mainnet',
-        42793: 'Etherlink'
+        42793: 'Etherlink',
+        988: 'Stable Mainnet',
+        5464: "Saga EVM",
+        42429: "Tempo",
+        4114: "Citrea Mainnet"
       };
       
       console.log(`${colors.green}✓${colors.reset} Chain ID: ${chainId} ${chainNames[chainId] ? `(${chainNames[chainId]})` : '(Unknown chain)'}`);
@@ -425,6 +429,108 @@ class RPCTester {
     }
   }
 
+  public async testGetTransactionByHash(): Promise<boolean> {
+    console.log(`\n${colors.bright}Testing eth_getTransactionByHash...${colors.reset}`);
+
+    try {
+      // First, get the latest block to find a transaction hash
+      const blockResponse = await this.makeRequest<{
+        transactions: string[] | { hash: string }[];
+      }>('eth_getBlockByNumber', ['latest', false]);
+
+      if (blockResponse.error) {
+        throw new Error(`Failed to get block: ${blockResponse.error.message}`);
+      }
+
+      if (!blockResponse.result) {
+        throw new Error('No block result returned');
+      }
+
+      const transactions = blockResponse.result.transactions;
+
+      if (!transactions || transactions.length === 0) {
+        // Try a few blocks back if latest has no transactions
+        console.log(`  ${colors.yellow}Latest block has no transactions, checking previous blocks...${colors.reset}`);
+
+        for (let i = 1; i <= 10; i++) {
+          const prevBlockResponse = await this.makeRequest<{
+            transactions: string[] | { hash: string }[];
+          }>('eth_getBlockByNumber', [`0x${(this.results.blockNumber! - i).toString(16)}`, false]);
+
+          if (prevBlockResponse.result?.transactions?.length) {
+            const firstTx = prevBlockResponse.result.transactions[0]!;
+            const txHash = typeof firstTx === 'string' ? firstTx : firstTx.hash;
+
+            return await this.fetchAndDisplayTransaction(txHash);
+          }
+        }
+
+        console.log(`${colors.yellow}⚠ No transactions found in recent blocks to test with${colors.reset}`);
+        return true; // Not a failure of the RPC, just no transactions
+      }
+
+      // Get the first transaction hash
+      const firstTx = transactions[0]!;
+      const txHash = typeof firstTx === 'string' ? firstTx : firstTx.hash;
+      return await this.fetchAndDisplayTransaction(txHash);
+
+    } catch (error) {
+      console.log(`${colors.red}✗ Failed: ${(error as Error).message}${colors.reset}`);
+      return false;
+    }
+  }
+
+  private async fetchAndDisplayTransaction(txHash: string): Promise<boolean> {
+    const response = await this.makeRequest<{
+      hash: string;
+      blockNumber: string;
+      from: string;
+      to: string | null;
+      value: string;
+      gasPrice?: string;
+      maxFeePerGas?: string;
+      maxPriorityFeePerGas?: string;
+      type?: string;
+    }>('eth_getTransactionByHash', [txHash]);
+
+    if (response.error) {
+      throw new Error(response.error.message);
+    }
+
+    if (!response.result) {
+      throw new Error('No transaction result returned');
+    }
+
+    const tx = response.result;
+    const valueWei = BigInt(tx.value);
+    const valueEth = Number(valueWei) / 1e18;
+    const blockNum = parseInt(tx.blockNumber, 16);
+    const txType = tx.type ? parseInt(tx.type, 16) : 0;
+
+    console.log(`${colors.green}✓${colors.reset} Transaction found`);
+    console.log(`  Hash: ${tx.hash.slice(0, 20)}...`);
+    console.log(`  Block: ${blockNum}`);
+    console.log(`  From: ${tx.from.slice(0, 14)}...`);
+    console.log(`  To: ${tx.to ? tx.to.slice(0, 14) + '...' : 'Contract Creation'}`);
+    console.log(`  Value: ${valueEth.toFixed(6)} native token`);
+    console.log(`  Type: ${txType === 2 ? 'EIP-1559' : txType === 1 ? 'EIP-2930' : 'Legacy'}`);
+
+    // Check for gasPrice field
+    const hasGasPrice = !!tx.gasPrice;
+    if (hasGasPrice) {
+      const gasPriceGwei = Number(BigInt(tx.gasPrice!)) / 1e9;
+      console.log(`  ${colors.green}gasPrice field: ✓ Present${colors.reset}`);
+      console.log(`    Raw: ${tx.gasPrice}`);
+      console.log(`    Value: ${gasPriceGwei.toFixed(4)} Gwei`);
+    } else {
+      console.log(`  ${colors.red}gasPrice field: ✗ Missing${colors.reset}`);
+    }
+
+    console.log(`  Response time: ${response.responseTime}ms`);
+
+    return hasGasPrice;
+  }
+
   // Additional test for gas price (legacy)
   public async testGasPrice(): Promise<boolean> {
     console.log(`\n${colors.bright}Testing eth_gasPrice (Legacy gas)...${colors.reset}`);
@@ -470,7 +576,8 @@ class RPCTester {
       { name: 'eth_blockNumber', fn: () => this.testBlockNumber() },
       { name: 'eth_getBalance', fn: () => this.testGetBalance() },
       { name: 'eth_feeHistory', fn: () => this.testFeeHistory() },
-      { name: 'eth_gasPrice', fn: () => this.testGasPrice() }
+      { name: 'eth_gasPrice', fn: () => this.testGasPrice() },
+      { name: 'eth_getTransactionByHash', fn: () => this.testGetTransactionByHash() }
     ];
     
     const results: TestResult = {
