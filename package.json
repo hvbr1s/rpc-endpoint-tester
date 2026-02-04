@@ -18,7 +18,8 @@
     "stable": "npx tsx script.ts https://rpc.stable.xyz",
     "saga": "npx tsx script.ts https://sagaevm.jsonrpc.sagarpc.io/",
     "tempo": "npx tsx script.ts https://rpc.testnet.tempo.xyz",
-    "citrea": "npx tsx script.ts https://rpc.mainnet.citrea.xyz"
+    "citrea": "npx tsx script.ts https://rpc.mainnet.citrea.xyz",
+    "megaeth": "npx tsx script.ts https://mainnet.megaeth.com/rpc"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
