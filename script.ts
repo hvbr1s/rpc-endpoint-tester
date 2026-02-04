@@ -199,7 +199,8 @@ class RPCTester {
         988: 'Stable Mainnet',
         5464: "Saga EVM",
         42429: "Tempo",
-        4114: "Citrea Mainnet"
+        4114: "Citrea Mainnet",
+        4326: "MegaETH"
       };
       
       console.log(`${colors.green}✓${colors.reset} Chain ID: ${chainId} ${chainNames[chainId] ? `(${chainNames[chainId]})` : '(Unknown chain)'}`);
