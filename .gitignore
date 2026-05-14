@@ -1,3 +1,5 @@
 .env
+test.json
+reports/
 node_modules
 package-lock.json

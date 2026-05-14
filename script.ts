@@ -2,6 +2,8 @@
 
 import * as https from 'https';
 import * as http from 'http';
+import * as fs from 'fs';
+import * as path from 'path';
 import dotenv from 'dotenv';
 import { URL } from 'url';
 
@@ -79,8 +81,11 @@ class RPCTester {
   private parsedUrl: URL;
   private isHttps: boolean;
   private requestId: number = 0;
+  private responseLog: { method: string; params: any[]; response: any }[] = [];
+  private markdownLines: string[] = [];
   private results: {
     chainId?: number;
+    chainName?: string;
     blockNumber?: number;
     eip1559?: boolean;
   } = {};
@@ -90,6 +95,10 @@ class RPCTester {
     this.expectedChainId = expectedChainId;
     this.parsedUrl = new URL(rpcUrl);
     this.isHttps = this.parsedUrl.protocol === 'https:';
+  }
+
+  private md(line: string = ''): void {
+    this.markdownLines.push(line);
   }
 
   private async makeRequest<T = any>(method: string, params: any[] = []): Promise<RpcResponse<T>> {
@@ -128,6 +137,11 @@ class RPCTester {
         res.on('end', () => {
           try {
             const parsed: JsonRpcResponse<T> = JSON.parse(responseData);
+            this.responseLog.push({
+              method,
+              params,
+              response: parsed
+            });
             resolve({
               result: parsed.result,
               error: parsed.error,
@@ -173,7 +187,7 @@ class RPCTester {
 
       const chainId = parseInt(response.result, 16);
       this.results.chainId = chainId;
-      
+
       const chainNames: ChainInfo = {
         1: 'Ethereum Mainnet',
         5: 'Goerli Testnet',
@@ -200,19 +214,35 @@ class RPCTester {
         5464: "Saga EVM",
         42429: "Tempo",
         4114: "Citrea Mainnet",
-        4326: "MegaETH"
+        4326: "MegaETH",
+        40: "Telos EVM",
+        500: "Mantle",
+        4217: "Tempo",
+        295: "Hedera EVM"
       };
       
+      const chainName = chainNames[chainId] || 'Unknown chain';
+      this.results.chainName = chainName;
+
       console.log(`${colors.green}✓${colors.reset} Chain ID: ${chainId} ${chainNames[chainId] ? `(${chainNames[chainId]})` : '(Unknown chain)'}`);
       console.log(`  Response time: ${response.responseTime}ms`);
-      
+
+      this.md(`### eth_chainId`);
+      this.md(`- **Result:** ✅ Chain ID: ${chainId} (${chainName})`);
+      this.md(`- **Response time:** ${response.responseTime}ms`);
+
       if (this.expectedChainId && chainId !== this.expectedChainId) {
         console.log(`${colors.yellow}⚠ Warning: Expected chain ID ${this.expectedChainId}, got ${chainId}${colors.reset}`);
+        this.md(`- ⚠️ **Warning:** Expected chain ID ${this.expectedChainId}, got ${chainId}`);
       }
-      
+      this.md();
+
       return true;
     } catch (error) {
       console.log(`${colors.red}✗ Failed: ${(error as Error).message}${colors.reset}`);
+      this.md(`### eth_chainId`);
+      this.md(`- **Result:** ❌ Failed: ${(error as Error).message}`);
+      this.md();
       return false;
     }
   }
@@ -259,26 +289,38 @@ class RPCTester {
       const minResponseTime = Math.min(...responseTimes);
       const maxResponseTime = Math.max(...responseTimes);
       
+      const httpVer = http2Detected ? 'HTTP/2' : results[0]!.httpVersion;
+
       console.log(`${colors.green}✓${colors.reset} Latest block: ${results[results.length - 1]!.blockNumber}`);
-      console.log(`  HTTP Version: ${http2Detected ? 'HTTP/2' : results[0]!.httpVersion}`);
+      console.log(`  HTTP Version: ${httpVer}`);
       console.log(`  Response times (${numCalls} calls):`);
       console.log(`    Average: ${avgResponseTime.toFixed(2)}ms`);
       console.log(`    Min: ${minResponseTime}ms`);
       console.log(`    Max: ${maxResponseTime}ms`);
-      
+
+      this.md(`### eth_blockNumber`);
+      this.md(`- **Result:** ✅ Latest block: ${results[results.length - 1]!.blockNumber}`);
+      this.md(`- **HTTP Version:** ${httpVer}`);
+      this.md(`- **Response times** (${numCalls} calls): avg ${avgResponseTime.toFixed(2)}ms / min ${minResponseTime}ms / max ${maxResponseTime}ms`);
+
       // Check if blocks are incrementing (network is active)
       const blockNumbers = results.map(r => r.blockNumber);
-      const isIncrementing = blockNumbers.some((block, i) => 
+      const isIncrementing = blockNumbers.some((block, i) =>
         i > 0 && block > blockNumbers[i - 1]!
       );
-      
+
       if (isIncrementing) {
         console.log(`  ${colors.cyan}Network appears active (blocks incrementing)${colors.reset}`);
+        this.md(`- Network appears active (blocks incrementing)`);
       }
-      
+      this.md();
+
       return true;
     } catch (error) {
       console.log(`${colors.red}✗ Failed: ${(error as Error).message}${colors.reset}`);
+      this.md(`### eth_blockNumber`);
+      this.md(`- **Result:** ❌ Failed: ${(error as Error).message}`);
+      this.md();
       return false;
     }
   }
@@ -291,29 +333,35 @@ class RPCTester {
       TEST_ADDRESS, 
     ];
     
+    this.md(`### eth_getBalance`);
     try {
       for (const address of testAddresses) {
         const response = await this.makeRequest<string>('eth_getBalance', [address, 'latest']);
-        
+
         if (response.error) {
           throw new Error(response.error.message);
         }
-        
+
         if (!response.result) {
           throw new Error('No result returned');
         }
 
         const balanceWei = BigInt(response.result);
         const balanceEth = Number(balanceWei) / 1e18;
-        
+
         console.log(`${colors.green}✓${colors.reset} Address: ${address.slice(0, 10)}...`);
         console.log(`  Balance: ${balanceEth.toFixed(6)} ETH/SEI/BNB/0G (${balanceWei} wei)`);
         console.log(`  Response time: ${response.responseTime}ms`);
+
+        this.md(`- ✅ \`${address.slice(0, 10)}...\` — Balance: ${balanceEth.toFixed(6)} native token (${response.responseTime}ms)`);
       }
-      
+      this.md();
+
       return true;
     } catch (error) {
       console.log(`${colors.red}✗ Failed: ${(error as Error).message}${colors.reset}`);
+      this.md(`- ❌ Failed: ${(error as Error).message}`);
+      this.md();
       return false;
     }
   }
@@ -322,7 +370,6 @@ class RPCTester {
     console.log(`\n${colors.bright}Testing eth_feeHistory (EIP-1559 support)...${colors.reset}`);
 
     try {
-      // Try hex format first (more common in JSON-RPC spec)
       let response = await this.makeRequest<FeeHistoryResult>('eth_feeHistory', [
         '0xa', // 10 blocks in hex
         'latest',
@@ -330,8 +377,6 @@ class RPCTester {
       ]);
 
       let parameterFormat: 'hex' | 'number' | null = null;
-
-      // If hex format fails, try number format
       if (response.error) {
         const hexError = response.error.message;
 
@@ -374,6 +419,8 @@ class RPCTester {
       const feeHistory = response.result;
       this.results.eip1559 = true;
       
+      this.md(`### eth_feeHistory`);
+
       // Check if baseFeePerGas exists (EIP-1559 indicator)
       if (feeHistory.baseFeePerGas && feeHistory.baseFeePerGas.length > 0) {
         const latestBaseFeeRaw = feeHistory.baseFeePerGas[feeHistory.baseFeePerGas.length - 1]!;
@@ -400,9 +447,17 @@ class RPCTester {
           const feeValue = typeof fee === 'number' ? `0x${fee.toString(16)}` : fee;
           return sum + Number(BigInt(feeValue)) / 1e9;
         }, 0) / feeHistory.baseFeePerGas.length;
-        
+
         console.log(`  Average base fee (last 10 blocks): ${avgBaseFee.toFixed(2)} Gwei`);
-        
+
+        this.md(`- **Result:** ✅ EIP-1559 Supported`);
+        if (parameterFormat) {
+          this.md(`- **Parameter format:** ${parameterFormat === 'hex' ? 'Hex string (0xa)' : 'Number (10)'}`);
+        }
+        this.md(`- **Reward field:** ${hasRewardField ? '✅ Supported' : '❌ Not supported'}`);
+        this.md(`- **Latest base fee:** ${latestBaseFeeGwei.toFixed(2)} Gwei`);
+        this.md(`- **Avg base fee (last 10 blocks):** ${avgBaseFee.toFixed(2)} Gwei`);
+
         // Show reward percentiles if available
         if (feeHistory.reward && feeHistory.reward.length > 0) {
           const latestRewards = feeHistory.reward[feeHistory.reward.length - 1];
@@ -414,18 +469,25 @@ class RPCTester {
             console.log(`    25th: ${(Number(BigInt(reward25)) / 1e9).toFixed(2)} Gwei`);
             console.log(`    50th: ${(Number(BigInt(reward50)) / 1e9).toFixed(2)} Gwei`);
             console.log(`    75th: ${(Number(BigInt(reward75)) / 1e9).toFixed(2)} Gwei`);
+            this.md(`- **Priority fee percentiles:** 25th: ${(Number(BigInt(reward25)) / 1e9).toFixed(2)} / 50th: ${(Number(BigInt(reward50)) / 1e9).toFixed(2)} / 75th: ${(Number(BigInt(reward75)) / 1e9).toFixed(2)} Gwei`);
           }
         }
       } else {
         console.log(`${colors.yellow}⚠ Legacy gas pricing (No EIP-1559)${colors.reset}`);
         this.results.eip1559 = false;
+        this.md(`- **Result:** ⚠️ Legacy gas pricing (No EIP-1559)`);
       }
-      
+
       console.log(`  Response time: ${response.responseTime}ms`);
+      this.md(`- **Response time:** ${response.responseTime}ms`);
+      this.md();
       return true;
-      
+
     } catch (error) {
       console.log(`${colors.red}✗ Failed: ${(error as Error).message}${colors.reset}`);
+      this.md(`### eth_feeHistory`);
+      this.md(`- **Result:** ❌ Failed: ${(error as Error).message}`);
+      this.md();
       return false;
     }
   }
@@ -467,6 +529,9 @@ class RPCTester {
         }
 
         console.log(`${colors.yellow}⚠ No transactions found in recent blocks to test with${colors.reset}`);
+        this.md(`### eth_getTransactionByHash`);
+        this.md(`- **Result:** ⚠️ No transactions found in recent blocks to test with`);
+        this.md();
         return true; // Not a failure of the RPC, just no transactions
       }
 
@@ -477,6 +542,9 @@ class RPCTester {
 
     } catch (error) {
       console.log(`${colors.red}✗ Failed: ${(error as Error).message}${colors.reset}`);
+      this.md(`### eth_getTransactionByHash`);
+      this.md(`- **Result:** ❌ Failed: ${(error as Error).message}`);
+      this.md();
       return false;
     }
   }
@@ -508,13 +576,15 @@ class RPCTester {
     const blockNum = parseInt(tx.blockNumber, 16);
     const txType = tx.type ? parseInt(tx.type, 16) : 0;
 
+    const txTypeLabel = txType === 2 ? 'EIP-1559' : txType === 1 ? 'EIP-2930' : 'Legacy';
+
     console.log(`${colors.green}✓${colors.reset} Transaction found`);
     console.log(`  Hash: ${tx.hash.slice(0, 20)}...`);
     console.log(`  Block: ${blockNum}`);
     console.log(`  From: ${tx.from.slice(0, 14)}...`);
     console.log(`  To: ${tx.to ? tx.to.slice(0, 14) + '...' : 'Contract Creation'}`);
     console.log(`  Value: ${valueEth.toFixed(6)} native token`);
-    console.log(`  Type: ${txType === 2 ? 'EIP-1559' : txType === 1 ? 'EIP-2930' : 'Legacy'}`);
+    console.log(`  Type: ${txTypeLabel}`);
 
     // Check for gasPrice field
     const hasGasPrice = !!tx.gasPrice;
@@ -528,6 +598,18 @@ class RPCTester {
     }
 
     console.log(`  Response time: ${response.responseTime}ms`);
+
+    this.md(`### eth_getTransactionByHash`);
+    this.md(`- **Result:** ✅ Transaction found`);
+    this.md(`- **Hash:** \`${tx.hash}\``);
+    this.md(`- **Block:** ${blockNum}`);
+    this.md(`- **From:** \`${tx.from}\``);
+    this.md(`- **To:** \`${tx.to || 'Contract Creation'}\``);
+    this.md(`- **Value:** ${valueEth.toFixed(6)} native token`);
+    this.md(`- **Type:** ${txTypeLabel}`);
+    this.md(`- **gasPrice field:** ${hasGasPrice ? '✅ Present' : '❌ Missing'}`);
+    this.md(`- **Response time:** ${response.responseTime}ms`);
+    this.md();
 
     return hasGasPrice;
   }
@@ -552,10 +634,18 @@ class RPCTester {
       
       console.log(`${colors.green}✓${colors.reset} Current gas price: ${gasPriceGwei.toFixed(2)} Gwei`);
       console.log(`  Response time: ${response.responseTime}ms`);
-      
+
+      this.md(`### eth_gasPrice`);
+      this.md(`- **Result:** ✅ Gas price: ${gasPriceGwei.toFixed(2)} Gwei`);
+      this.md(`- **Response time:** ${response.responseTime}ms`);
+      this.md();
+
       return true;
     } catch (error) {
       console.log(`${colors.red}✗ Failed: ${(error as Error).message}${colors.reset}`);
+      this.md(`### eth_gasPrice`);
+      this.md(`- **Result:** ❌ Failed: ${(error as Error).message}`);
+      this.md();
       return false;
     }
   }
@@ -628,7 +718,48 @@ class RPCTester {
     } else {
       console.log(`\n${colors.red}${colors.bright}✗ All tests failed. RPC endpoint may be down or misconfigured.${colors.reset}`);
     }
-    
+
+    // Write all responses to test.json
+    const outputPath = path.join(path.dirname(process.argv[1] || '.'), 'test.json');
+    fs.writeFileSync(outputPath, JSON.stringify(this.responseLog, null, 2));
+    console.log(`\n${colors.cyan}Response log written to ${outputPath}${colors.reset}`);
+
+    // Write markdown report
+    const now = new Date();
+    const timestamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const chainLabel = (this.results.chainName || 'unknown').toLowerCase().replace(/\s+/g, '-');
+    const reportsDir = path.join(path.dirname(process.argv[1] || '.'), 'reports');
+    if (!fs.existsSync(reportsDir)) {
+      fs.mkdirSync(reportsDir);
+    }
+    const mdPath = path.join(reportsDir, `${chainLabel}_${timestamp}.md`);
+
+    const gasModel = this.results.eip1559 !== undefined
+      ? (this.results.eip1559 ? 'EIP-1559 (Dynamic fees)' : 'Legacy (Fixed gas price)')
+      : 'Unknown';
+
+    const header = [
+      `# RPC Test Report — ${this.results.chainName || 'Unknown Chain'}`,
+      '',
+      `| Field | Value |`,
+      `|-------|-------|`,
+      `| **Date** | ${now.toUTCString()} |`,
+      `| **RPC URL** | \`${this.rpcUrl}\` |`,
+      `| **Protocol** | ${this.isHttps ? 'HTTPS' : 'HTTP'} |`,
+      `| **Chain ID** | ${this.results.chainId ?? 'N/A'} |`,
+      `| **Block** | ${this.results.blockNumber ?? 'N/A'} |`,
+      `| **Gas Model** | ${gasModel} |`,
+      `| **Passed** | ${results.passed} |`,
+      `| **Failed** | ${results.failed} |`,
+      '',
+      `## Test Results`,
+      '',
+    ];
+
+    const mdContent = [...header, ...this.markdownLines].join('\n');
+    fs.writeFileSync(mdPath, mdContent);
+    console.log(`${colors.cyan}Markdown report written to ${mdPath}${colors.reset}`);
+
     return results;
   }
 }
