@@ -17,9 +17,13 @@
     "etherlink": "npx ts-node script.ts https://rpc.ankr.com/etherlink_mainnet",
     "stable": "npx tsx script.ts https://rpc.stable.xyz",
     "saga": "npx tsx script.ts https://sagaevm.jsonrpc.sagarpc.io/",
-    "tempo": "npx tsx script.ts https://rpc.testnet.tempo.xyz",
+    "tempo_testnet": "npx tsx script.ts https://rpc.testnet.tempo.xyz",
     "citrea": "npx tsx script.ts https://rpc.mainnet.citrea.xyz",
-    "megaeth": "npx tsx script.ts https://mainnet.megaeth.com/rpc"
+    "megaeth": "npx tsx script.ts https://mainnet.megaeth.com/rpc",
+    "telos": "npx tsx script.ts https://rpc.telos.net",
+    "mantle": "npx tsx script.ts https://mantle.drpc.org",
+    "tempo": "npx tsx script.ts https://tempo-mainnet.drpc.org",
+    "hedera": "npx tsx script.ts https://295.rpc.thirdweb.com"
   },
   "devDependencies": {
     "@types/node": "^24.3.0",
